@@ -1,0 +1,46 @@
+name: Release gem
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+    # Only master can run this workflow
+    - name: Ensure running on master
+      if: github.ref != 'refs/heads/master'
+      run: |
+        echo "Release gem can only be run from master (got ${GITHUB_REF})." >&2
+        exit 1
+
+    - uses: actions/checkout@v6
+
+    - uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+
+    # Please update your version from lib/hanami_context_logging/version.rb
+    - name: Read gem version
+      id: version
+      run: |
+        version="$(ruby -r ./lib/hanami_context_logging/version -e 'puts HanamiContextLogging::VERSION')"
+        echo "Releasing hanami-context-logging ${version}"
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+    # Publish action
+    - name: Build and publish gem
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        mkdir -p "$HOME/.gem"
+        printf -- "---\n:github: Bearer %s\n" "$GITHUB_TOKEN" > "$HOME/.gem/credentials"
+        chmod 0600 "$HOME/.gem/credentials"
+        gem build hanami-context-logging.gemspec
+        gem push "hanami-context-logging-${VERSION}.gem" --key github --host https://rubygems.pkg.github.com/kaligo
